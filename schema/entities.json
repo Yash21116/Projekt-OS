@@ -1,0 +1,11 @@
+{
+  "_comment": "Data schema for MPCC Dashboard. Populated during Planning Stage 3.",
+  "_version": "0.0.1",
+  "_status": "TEMPLATE — fill during Stage 3 (Data & Interaction Modeling)",
+  "_rules": [
+    "Every field must reference its usage in the PRD",
+    "Schema changes require validation gate approval",
+    "Field additions/removals must be logged in PROJECT_STATE.md"
+  ],
+  "entities": []
+}
