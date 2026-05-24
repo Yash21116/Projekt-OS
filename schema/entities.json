@@ -1,11 +1,73 @@
 {
   "_comment": "Data schema for MPCC Dashboard. Populated during Planning Stage 3.",
-  "_version": "0.0.1",
-  "_status": "TEMPLATE — fill during Stage 3 (Data & Interaction Modeling)",
+  "_version": "1.0.0",
+  "_status": "LOCKED — Stage 3 complete",
   "_rules": [
     "Every field must reference its usage in the PRD",
     "Schema changes require validation gate approval",
     "Field additions/removals must be logged in PROJECT_STATE.md"
   ],
-  "entities": []
+  "entities": [
+    {
+      "name": "Project",
+      "description": "A tracked project being monitored by MPCC Dashboard",
+      "fields": [
+        { "name": "id", "type": "string", "required": true, "description": "Unique identifier (UUID v4)" },
+        { "name": "name", "type": "string", "required": true, "description": "Project name (auto-extracted from PROJECT_OS.md or user-provided)" },
+        { "name": "path", "type": "string", "required": true, "description": "Absolute path to project root directory" },
+        { "name": "status", "type": "enum", "required": true, "values": ["Blocked", "Building", "Reviewing", "Planning", "Deployed", "On Hold", "Archived"], "description": "Current project status" },
+        { "name": "phase", "type": "integer", "required": true, "min": 0, "max": 4, "description": "PROJECT_OS phase (0=Inception, 1=Planning, 2=Execution, 3=Validation, 4=Retrospective)" },
+        { "name": "stage", "type": "string", "required": false, "description": "Current stage name (e.g., 'Stage 2 — System Logic')" },
+        { "name": "lastUpdated", "type": "timestamp", "required": true, "description": "When project_state.md was last modified on disk" },
+        { "name": "dateAdded", "type": "timestamp", "required": true, "description": "When user added this project to MPCC" },
+        { "name": "isActive", "type": "boolean", "required": true, "default": true, "description": "Whether project is currently being tracked" }
+      ]
+    },
+    {
+      "name": "ProjectState",
+      "description": "Parsed snapshot of project_state.md content",
+      "fields": [
+        { "name": "projectId", "type": "string", "required": true, "foreignKey": "Project.id", "description": "FK to Project" },
+        { "name": "phase", "type": "integer", "required": true, "description": "Current phase" },
+        { "name": "stage", "type": "string", "required": false, "description": "Current stage name" },
+        { "name": "nextSteps", "type": "array<string>", "required": false, "description": "Next 3 steps extracted from STATE" },
+        { "name": "lastGateStatus", "type": "string", "required": false, "description": "e.g., '✅ PASSED' or '⚠️ BLOCKED'" },
+        { "name": "decisions", "type": "array<object>", "required": false, "schema": { "title": "string", "decision": "string", "rationale": "string", "locked": "boolean" } },
+        { "name": "sessionLogs", "type": "array<object>", "required": false, "schema": { "timestamp": "timestamp", "action": "string", "status": "string", "notes": "string" } },
+        { "name": "lastParsed", "type": "timestamp", "required": true, "description": "When this snapshot was created" },
+        { "name": "parseError", "type": "string", "required": false, "description": "Error message if file parsing failed" }
+      ]
+    },
+    {
+      "name": "Task",
+      "description": "Manually-created task tracked in MPCC",
+      "fields": [
+        { "name": "id", "type": "string", "required": true, "description": "Unique task identifier" },
+        { "name": "title", "type": "string", "required": true, "maxLength": 200, "description": "Task title" },
+        { "name": "description", "type": "text", "required": false, "description": "Detailed task description (markdown allowed)" },
+        { "name": "deadline", "type": "date", "required": false, "description": "Task due date" },
+        { "name": "status", "type": "enum", "required": true, "values": ["Pending", "In Progress", "Completed"], "default": "Pending" },
+        { "name": "projectId", "type": "string", "required": false, "foreignKey": "Project.id", "description": "FK to Project (null for general tasks)" },
+        { "name": "priority", "type": "enum", "required": false, "values": ["Low", "Medium", "High"], "default": "Medium" },
+        { "name": "createdAt", "type": "timestamp", "required": true },
+        { "name": "updatedAt", "type": "timestamp", "required": true }
+      ]
+    },
+    {
+      "name": "Note",
+      "description": "User-created note attached to a project",
+      "fields": [
+        { "name": "id", "type": "string", "required": true, "description": "Unique note identifier" },
+        { "name": "projectId", "type": "string", "required": true, "foreignKey": "Project.id" },
+        { "name": "content", "type": "text", "required": true, "description": "Note content (markdown allowed)" },
+        { "name": "createdAt", "type": "timestamp", "required": true },
+        { "name": "updatedAt", "type": "timestamp", "required": true }
+      ]
+    }
+  ],
+  "relationships": [
+    { "from": "ProjectState", "to": "Project", "type": "1:1", "via": "projectId" },
+    { "from": "Task", "to": "Project", "type": "many:1", "via": "projectId", "optional": true },
+    { "from": "Note", "to": "Project", "type": "many:1", "via": "projectId" }
+  ]
 }
