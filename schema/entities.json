@@ -10,15 +10,18 @@
   "entities": [
     {
       "name": "Project",
-      "description": "A tracked project being monitored by MPCC Dashboard",
+      "description": "A tracked project being monitored by MPCC Dashboard (discovered OR manual)",
       "fields": [
         { "name": "id", "type": "string", "required": true, "description": "Unique identifier (UUID v4)" },
-        { "name": "name", "type": "string", "required": true, "description": "Project name (auto-extracted from PROJECT_OS.md or user-provided)" },
-        { "name": "path", "type": "string", "required": true, "description": "Absolute path to project root directory" },
+        { "name": "name", "type": "string", "required": true, "description": "Project name (auto-extracted or user-provided)" },
+        { "name": "source", "type": "enum", "required": true, "values": ["discovered", "manual"], "description": "How project was added — discovered from filesystem OR manually created by user" },
+        { "name": "path", "type": "string", "required": false, "description": "Absolute path to project root directory (REQUIRED if source='discovered', null if source='manual')" },
+        { "name": "description", "type": "text", "required": false, "description": "Project description (user-provided, primarily for manual projects but available for both)" },
+        { "name": "category", "type": "enum", "required": false, "values": ["Coding", "Learning", "Business", "Personal", "Research", "Other"], "description": "Project category (for filtering/organization, primarily for manual projects)" },
         { "name": "status", "type": "enum", "required": true, "values": ["Blocked", "Building", "Reviewing", "Planning", "Deployed", "On Hold", "Archived"], "description": "Current project status" },
-        { "name": "phase", "type": "integer", "required": true, "min": 0, "max": 4, "description": "PROJECT_OS phase (0=Inception, 1=Planning, 2=Execution, 3=Validation, 4=Retrospective)" },
-        { "name": "stage", "type": "string", "required": false, "description": "Current stage name (e.g., 'Stage 2 — System Logic')" },
-        { "name": "lastUpdated", "type": "timestamp", "required": true, "description": "When project_state.md was last modified on disk" },
+        { "name": "phase", "type": "integer", "required": true, "min": 0, "max": 4, "description": "Current phase (0=Inception, 1=Planning, 2=Execution, 3=Validation, 4=Retrospective). For manual projects, semantics may differ but same scale applies" },
+        { "name": "stage", "type": "string", "required": false, "description": "Current stage name (e.g., 'Stage 2 — System Logic' or user-defined for manual)" },
+        { "name": "lastUpdated", "type": "timestamp", "required": true, "description": "When project state was last modified (file mtime for discovered, last edit for manual)" },
         { "name": "dateAdded", "type": "timestamp", "required": true, "description": "When user added this project to MPCC" },
         { "name": "isActive", "type": "boolean", "required": true, "default": true, "description": "Whether project is currently being tracked" }
       ]
@@ -68,6 +71,55 @@
   "relationships": [
     { "from": "ProjectState", "to": "Project", "type": "1:1", "via": "projectId" },
     { "from": "Task", "to": "Project", "type": "many:1", "via": "projectId", "optional": true },
-    { "from": "Note", "to": "Project", "type": "many:1", "via": "projectId" }
+    { "from": "Note", "to": "Project", "type": "many:1", "via": "projectId" },
+    { "from": "Decision", "to": "Project", "type": "many:1", "via": "projectId" },
+    { "from": "TimelineEntry", "to": "Project", "type": "many:1", "via": "projectId" },
+    { "from": "NextStep", "to": "Project", "type": "many:1", "via": "projectId" }
+  ],
+  "_manual_project_entities_note": "For MANUAL projects, the following entities are stored as editable lists owned by MPCC. For DISCOVERED projects, equivalent data is parsed read-only from project_state.md into ProjectState.decisions[], ProjectState.sessionLogs[], ProjectState.nextSteps[]. Same display, different source of truth.",
+  "additional_entities_for_manual_projects": [
+    {
+      "name": "Decision",
+      "description": "Architectural/strategic decision logged for a project (editable for manual, parsed for discovered)",
+      "ownedFor": ["manual"],
+      "fields": [
+        { "name": "id", "type": "string", "required": true },
+        { "name": "projectId", "type": "string", "required": true, "foreignKey": "Project.id" },
+        { "name": "title", "type": "string", "required": true, "maxLength": 200 },
+        { "name": "decision", "type": "text", "required": true, "description": "What was decided" },
+        { "name": "rationale", "type": "text", "required": false, "description": "Why this decision" },
+        { "name": "alternatives", "type": "text", "required": false, "description": "Alternatives considered" },
+        { "name": "locked", "type": "boolean", "required": true, "default": false, "description": "Whether decision is finalized/locked" },
+        { "name": "createdAt", "type": "timestamp", "required": true },
+        { "name": "updatedAt", "type": "timestamp", "required": true }
+      ]
+    },
+    {
+      "name": "TimelineEntry",
+      "description": "Manual timeline/session log entry (editable for manual projects)",
+      "ownedFor": ["manual"],
+      "fields": [
+        { "name": "id", "type": "string", "required": true },
+        { "name": "projectId", "type": "string", "required": true, "foreignKey": "Project.id" },
+        { "name": "timestamp", "type": "timestamp", "required": true, "description": "When this happened" },
+        { "name": "action", "type": "string", "required": true, "description": "What happened" },
+        { "name": "details", "type": "text", "required": false, "description": "Additional details" },
+        { "name": "gateStatus", "type": "enum", "required": false, "values": ["PASSED", "BLOCKED", "IN REVIEW"], "description": "Optional gate status" },
+        { "name": "createdAt", "type": "timestamp", "required": true }
+      ]
+    },
+    {
+      "name": "NextStep",
+      "description": "An actionable next step for a project (editable for manual, parsed for discovered)",
+      "ownedFor": ["manual"],
+      "fields": [
+        { "name": "id", "type": "string", "required": true },
+        { "name": "projectId", "type": "string", "required": true, "foreignKey": "Project.id" },
+        { "name": "text", "type": "string", "required": true, "maxLength": 300 },
+        { "name": "order", "type": "integer", "required": true, "description": "Display order (for drag-to-reorder)" },
+        { "name": "completed", "type": "boolean", "required": true, "default": false, "description": "Whether step is done (strikethrough display)" },
+        { "name": "createdAt", "type": "timestamp", "required": true }
+      ]
+    }
   ]
 }
